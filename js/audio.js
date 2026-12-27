@@ -1,6 +1,6 @@
 /* 音と読み上げ。高い音は使わず、1.3kHzより上をけずる */
 (() => {
-let ac,bus;const A={sound:true,voice:true,rate:.9,hasVoice:null};
+let ac,bus;const A={sound:true,voice:true,rate:1.5,hasVoice:null};
 const ctx=()=>{if(!ac){const C=globalThis.AudioContext||globalThis.webkitAudioContext;if(!C)return null;ac=new C();const f=ac.createBiquadFilter();f.type='lowpass';f.frequency.value=1300;bus=ac.createGain();bus.gain.value=.5;bus.connect(f);f.connect(ac.destination)}if(ac.state==='suspended')ac.resume();return ac};
 const tone=(f,t=0,d=.25,v=.2,type='triangle',to)=>{if(!A.sound||!ctx())return;const o=ac.createOscillator(),g=ac.createGain(),s=ac.currentTime+t;o.type=type;o.frequency.setValueAtTime(f,s);if(to)o.frequency.exponentialRampToValueAtTime(to,s+d);g.gain.setValueAtTime(0,s);g.gain.linearRampToValueAtTime(v,s+.02);g.gain.exponentialRampToValueAtTime(.001,s+d);o.connect(g);g.connect(bus);o.start(s);o.stop(s+d+.03)};
 const noise=(d,v,f0,f1)=>{if(!A.sound||!ctx())return;const b=ac.createBuffer(1,ac.sampleRate*d,ac.sampleRate),x=b.getChannelData(0);for(let i=0;i<x.length;i++)x[i]=Math.random()*2-1;const s=ac.createBufferSource(),f=ac.createBiquadFilter(),g=ac.createGain(),t=ac.currentTime;s.buffer=b;f.type='bandpass';f.Q.value=.8;f.frequency.setValueAtTime(f0,t);f.frequency.exponentialRampToValueAtTime(f1,t+d);g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(v,t+d*.25);g.gain.linearRampToValueAtTime(0,t+d);s.connect(f);f.connect(g);g.connect(bus);s.start()};

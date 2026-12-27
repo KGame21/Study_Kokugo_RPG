@@ -27,34 +27,41 @@ function cost(u,r){const a=mean(u),b=mean(r),off=dist(a,b),shape=avgDist(shift(u
 const refs={};
 const ref=ch=>refs[ch]||(refs[ch]=globalThis.STROKES[ch].map(d=>resample(pathPoints(d))));
 
-/* 1画ずつの判定。done=書き終えた画数。戻り値 kind: ok / order / reverse / short / miss */
-function judgeStroke(ch,done,raw,level=1){
+const twin=(p,q)=>{const a=mean(p),b=mean(q),d=dist(a,b);return d>3&&d<20&&avgDist(shift(p,[b[0]-a[0],b[1]-a[1]]),q)<9};
+/* 1画ずつの判定。done=書き終えた画数。miss=この画を続けて失敗した回数（3回目からは少し広げて、行き止まりを防ぐ）。戻り値 kind: ok / order / reverse / short / miss */
+function judgeStroke(ch,done,raw,level=1,miss=0,prev=[]){
   const R=ref(ch),r=R[done];if(!r)return{kind:'miss'};
   const L=len(raw);if(raw.length<2||L<Math.min(5,len(r)*.3))return{kind:'short'};
-  const u=resample(raw),c=cost(u,r),lim=[0,20,22,25][level];
+  const u=resample(raw),c=cost(u,r),lim=[0,12,13.5,15][level]+(miss>1?Math.min(8,(miss-1)*3):0),wide=22; // lim=合格の広さ wide=順番・向きの違いを見つける広さ
+  // てんてんや、並んだ横線のように、似た形ですぐ隣にある2画は、先に書いた画から見た向きで順番を確かめる（redo=前の画から書き直す）
+  const q0=R[done-1],w0=prev[done-1];if(q0&&w0&&twin(q0,r)&&cost(u,r)<wide){const a=mean(q0),b=mean(r),v=mean(w0),w=mean(u),d=dist(a,b);if(((b[0]-a[0])*(w[0]-v[0])+(b[1]-a[1])*(w[1]-v[1]))/d<-.25*d)return{kind:'order',redo:true,wrote:done-1,pts:u}}
   const back=cost([...u].reverse(),r);
-  if(back<c*.6&&back<lim&&len(r)>9)return{kind:'reverse',pts:u};
+  if(back<c*.6&&back<wide&&len(r)>9)return{kind:'reverse',pts:u};
   let bj=-1,bc=1e9;for(let j=done+1;j<R.length;j++){const q=Math.min(cost(u,R[j]),cost([...u].reverse(),R[j]));if(q<bc){bc=q;bj=j}}
-  if(bj>=0&&bc<c*.6&&bc<lim*.75&&c>(R.length>6?8:7))return{kind:'order',wrote:bj,pts:u};
+  if(bj>=0&&bc<c*.6&&bc<wide*.75&&c>(R.length>6?8:7))return{kind:'order',wrote:bj,pts:u};
   return c<=lim?{kind:'ok',pts:u,cost:c}:{kind:'miss',pts:u}}
 
 const clamp=(v,a=0,b=100)=>Math.max(a,Math.min(b,v));
 /* 1字ぶんの採点。strokes=合格した画の点列、errs=[{i,kind}] */
-function scoreChar(ch,strokes,errs=[],level=1){
-  const R=ref(ch),soft=[0,1.4,1.15,1][level]; // 段階が低いほど甘い
-  // 全体の位置と大きさのずれは、そっと合わせてから形を見る
+function scoreChar(ch,strokes,errs=[],level=1,misses=0){
+  const R=ref(ch),soft=[0,.9,.78,.88][level]; // なぞる時は、お手本が見えているぶん少し厳しい
+  // ★2・★3は、全体の位置と大きさのずれをそっと合わせてから形を見る。なぞる時は、そのまま比べる
   const all=strokes.flat(),ra=R.flat(),cu=mean(all),cr=mean(ra);
   const sp=(p,c)=>Math.sqrt(p.reduce((s,q)=>s+(q[0]-c[0])**2+(q[1]-c[1])**2,0)/p.length);
   const su=sp(all,cu),sr=sp(ra,cr),z=clamp(sr/(su||1),.7,1.4);
-  const fit=strokes.map(s=>s.map(q=>[(q[0]-cu[0])*z+cr[0],(q[1]-cu[1])*z+cr[1]]));
+  const fit=level===1?strokes:strokes.map(s=>s.map(q=>[(q[0]-cu[0])*z+cr[0],(q[1]-cu[1])*z+cr[1]]));
   const per=fit.map((u,i)=>{const r=R[i],a=mean(u),b=mean(r),sh=avgDist(shift(u,[b[0]-a[0],b[1]-a[1]]),r),off=[a[0]-b[0],a[1]-b[1]],lr=(len(u)+3)/(len(r)+3);
-    const wob=wobble(u,r),q=clamp(100-(Math.max(0,sh-1.2)*13+Math.max(0,Math.hypot(...off)-1.8)*5)/soft);return{sh,off,lr,wob,q}});
+    const wob=wobble(u,r),q=clamp(100-(Math.max(0,sh-.9)*17+Math.max(0,Math.hypot(...off)-1.6)*7+Math.max(0,Math.abs(Math.log(lr))-.12)*70)/soft);return{sh,off,lr,wob,q}});
   const av=f=>per.reduce((s,p)=>s+f(p),0)/per.length;
-  const shape=clamp(100-Math.max(0,av(p=>p.sh)-.7)*28/soft);
-  const bal=clamp(100-(Math.max(0,av(p=>Math.hypot(...p.off))-1)*20+Math.max(0,dist(cu,cr)-7)*1.6+Math.max(0,Math.abs(Math.log(su/(sr||1)))-.14)*70)/soft);
+  // 平均だけだと1画の大きなくずれが隠れるので、いちばんずれた画も見る
+  const mix=f=>av(f)*.65+Math.max(...per.map(f))*.35;
+  const shape=clamp(100-Math.max(0,mix(p=>p.sh)-.8)*32/soft);
+  const bal=clamp(100-(Math.max(0,mix(p=>Math.hypot(...p.off))-1.2)*20+Math.max(0,mix(p=>Math.abs(Math.log(p.lr)))-.08)*90+Math.max(0,dist(cu,cr)-5)*2.2+Math.max(0,Math.abs(Math.log(su/(sr||1)))-.09)*110)/soft);
   const order=clamp(100-errs.filter(e=>e.kind==='order').length*30-errs.filter(e=>e.kind==='reverse').length*20);
-  const care=clamp(100-(Math.max(0,av(p=>p.wob)-.35)*34+Math.max(0,70-Math.min(...per.map(p=>p.q)))*.35)/soft);
-  const total=Math.round(shape*.35+order*.25+bal*.25+care*.15);
+  const care=clamp(100-(Math.max(0,av(p=>p.wob)-.35)*34+Math.max(0,70-Math.min(...per.map(p=>p.q)))*.5)/soft-Math.min(30,misses*8));
+  let total=Math.round(shape*.35+order*.25+bal*.25+care*.15);if(errs.length)total=Math.min(total,84); // 順番や向きをまちがえた字は、満点の★3にはしない
+  // 画の印（○△）と、★の数をそろえる：全部△なら★1、△が4分の1を超えたら★2まで
+  const off=per.filter(p=>p.q<65).length;if(off===per.length)total=Math.min(total,60);else if(off>per.length/4)total=Math.min(total,80);
   return{total,shape:Math.round(shape),order:Math.round(order),balance:Math.round(bal),care:Math.round(care),per,advice:advise(ch,per,errs,{cu,cr,su,sr})}}
 // 線のふるえ：お手本より余計に曲がった量
 function wobble(u,r){const f=q=>{const p=q.filter((_,i)=>i%3===0);let s=0;for(let i=1;i<p.length-1;i++)s+=Math.hypot(p[i-1][0]-2*p[i][0]+p[i+1][0],p[i-1][1]-2*p[i][1]+p[i+1][1]);return s/p.length};return Math.max(0,f(u)-f(r))}
