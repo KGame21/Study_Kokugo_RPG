@@ -41,6 +41,14 @@ function judgeStroke(ch,done,raw,level=1,miss=0,prev=[]){
   if(bj>=0&&bc<c*.6&&bc<wide*.75&&c>(R.length>6?8:7))return{kind:'order',wrote:bj,pts:u};
   return c<=lim?{kind:'ok',pts:u,cost:c}:{kind:'miss',pts:u}}
 
+/* 線の終わりに「はね」があるか。最後の3割の中で、向きが急に変わる所をさがす。戻り値 {turn:曲がった角度, dir:はねの向き, tail:はねの長さ} */
+const ang=(a,b)=>Math.atan2(b[1]-a[1],b[0]-a[0]),turnOf=(a,b)=>Math.abs(Math.atan2(Math.sin(a-b),Math.cos(a-b)))*180/Math.PI;
+function hook(r){const n=r.length,L=len(r),st=L/(n-1);let b=null;for(let i=Math.floor(n*.68);i<n-1;i++){const tail=(n-1-i)*st;if(tail<2.5||tail>24)continue;const w=Math.max(2,Math.round(5/st)),p=r[Math.max(0,i-w)],t=turnOf(ang(p,r[i]),ang(r[i],r[n-1]));if(t>55&&(!b||t>b.turn))b={turn:t,dir:ang(r[i],r[n-1]),tail}}return b}
+/* とめ・はね・はらい。raw=[x,y,時刻] up=ペンをはなした時刻。はっきり分かる時だけ true/false を返し、あいまいなら null */
+function ending(ch,i,raw,up){const k=ENDS[ch]?.[i];if(!k||k==='-')return null;const n=raw.length,back=d=>{let s=0,j=n-1;while(j>0&&s<d)s+=dist(raw[j],raw[--j]);return raw[j]};
+ if(k==='h'){const h=hook(ref(ch)[i]);if(!h)return null;const d=Math.min(...[.35,.6,.85].map(q=>turnOf(ang(back(Math.max(1.5,h.tail*q)),raw[n-1]),h.dir))),lim=Math.min(70,h.turn*.6);return{i,k,ok:d<lim?true:d>lim+15?false:null}}
+ const T=up-raw[0][2],L=len(raw);if(!(T>120)||n<4||L<6)return null;let s=0,j=n-1;while(j>0&&raw[j-1][2]>=up-70)s+=dist(raw[j],raw[--j]);if(j>0&&raw[j][2]>up-70)s+=dist(raw[j],raw[j-1])*Math.min(1,(raw[j][2]-up+70)/Math.max(1,raw[j][2]-raw[j-1][2]));
+ const v=s/70/(L/T);return{i,k,ok:k==='r'?(v>.35?true:v<.1?false:null):(v<.6?true:v>1.4&&s/70>.12?false:null)}}
 const clamp=(v,a=0,b=100)=>Math.max(a,Math.min(b,v));
 /* 1字ぶんの採点。strokes=合格した画の点列、errs=[{i,kind}] */
 function scoreChar(ch,strokes,errs=[],level=1,misses=0){
@@ -79,5 +87,5 @@ function advise(ch,per,errs,g){
   c.sort((a,b)=>b[0]-a[0]);if(!c.length)return{good,fix:'このちょうし！ つぎも ていねいに かこう。',at:-1};
   return{good,fix:(c[0][1]<0?'':k(c[0][1]))+c[0][2],at:c[0][1]}}
 const grade=t=>t>=85?3:t>=65?2:1;
-globalThis.Score={ref,resample,pathPoints,judgeStroke,scoreChar,grade,len};
+globalThis.Score={ref,resample,pathPoints,judgeStroke,scoreChar,grade,len,hook,ending};
 })();
