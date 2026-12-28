@@ -16,6 +16,7 @@ class Pad{
   if(j.kind==='ok'){this.strokes.push(j.pts);this.ends.push(Pad.ends?Score.ending(this.ch,i,raw,up):null);this.miss=0;Snd.stroke(i);this.draw();this.o.onStroke?.(this.strokes.length,this.n);return}
   if(j.kind==='short'){this.draw();return}
   this.miss++;if(j.kind==='miss')this.missAll++;Snd.oops();if(j.redo){this.strokes.pop();this.ends.pop();i--;this.o.onStroke?.(i,this.n,true)}if((j.kind==='order'||j.kind==='reverse')&&!this.errs.some(e=>e.i===i))this.errs.push({i,kind:j.kind,pts:j.pts});
+  if(this.o.quiet){this.draw();this.o.onMessage?.(this.miss>2?'わからない ときは 「わからない」を おしてね':'おや？ もういちど かいて みよう');return} // テストでは、書き順の答えを見せない
   const m={order:`さきに ${i+1}かくめを かこう`,reverse:'はんたいの むきから かこう',miss:'おしい！ もういちど ゆっくり'}[j.kind];this.o.onMessage?.(m);
   if(j.kind!=='miss'||this.miss>1||this.level<3)this.showHint(i);else this.draw()}
  showHint(i=this.strokes.length){if(this.full)return;const t0=performance.now(),still=matchMedia('(prefers-reduced-motion: reduce)').matches;const me=this.hint={i,p:still?1:0};const f=t=>{if(this.hint!==me||!this.cv.isConnected)return;me.p=still?1:Math.min(1,(t-t0)/1100);this.draw();if(t-t0<2600)requestAnimationFrame(f);else{this.hint=null;this.draw()}};requestAnimationFrame(f)}

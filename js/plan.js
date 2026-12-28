@@ -6,7 +6,7 @@ const practice=need=>need?1:2,gateMax=boss=>boss?3:4;
 /* バトルで書く字数 [最少,最多]。最少より前には倒れず、最多で必ず倒す。round: 1,2,3=ボス */
 function battle(round,boss,need,n){
  const last=round===(boss?3:2),base=need?2:3;let lo=base,hi;
- if(last){lo=boss?base+1:base;lo=Math.max(lo,MIN-need-n);hi=MAX-need-spare(need)-n;hi=Math.min(hi,lo+2)}
+ if(last){lo=boss?base+1:base;lo=Math.max(lo,MIN-need-n);hi=MAX-need-spare(need)-n;hi=Math.min(hi,lo+2,Math.max(lo,6))}
  else if(boss){const rest=MAX-need-spare(need)-(base+1)-(round===1?base:0);hi=Math.min(lo+1,rest-n)}
  else hi=lo+2;
  return[lo,Math.max(lo,hi)]}
